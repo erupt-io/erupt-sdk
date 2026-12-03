@@ -423,6 +423,25 @@ def crud(n):
     eq(200, status, "init-value")
 
 
+def batched():
+    """Whether the node reads a batch of records itself (PROTOCOL.md §3.3); the server reads any other row by row."""
+    return "batch" in (FakeServer.registrations[0].get("capabilities") or [])
+
+
+@check
+def batch(n):
+    if not batched():
+        return
+    clear_articles(n)
+    add(n, title="A")
+    add(n, title="B")
+    ids = {r["title"]: r["id"] for r in table(n)["list"]}
+    status, rows = n.call("POST", "/erupt-api/data/batch/Article", [ids["B"], 999999, ids["A"]])
+    eq((200, ["B", "A"]), (status, [r["title"] for r in rows]), "in the order asked for, a missing key left out")
+    eq([], n.call("POST", "/erupt-api/data/batch/Article", [])[1], "no keys")
+    fail_r(n.call("POST", "/erupt-api/data/batch/Article", {"id": ids["A"]}), "a body that is not a list")
+
+
 @check
 def like_is_literal(n):
     if not V2:

@@ -538,6 +538,20 @@ $test('virtual and JSON fields', function () {
     unlink($db);
 });
 
+$test('batch reads records in the order asked for', function () {
+    foreach (['memory' => new MemoryRepository(), 'pdo' => new PdoRepository(new \PDO('sqlite::memory:'), 'widget')] as $kind => $repo) {
+        $node = (new Node('n', 'secret', 'http://127.0.0.1:1', 'http://127.0.0.1:1'))->register(Widget::class, $repo);
+        $call = fn(string $method, string $target, mixed $body = null) => signedCall($node, 'Widget', $method, $target, $body);
+        $call('POST', '/erupt-api/data/modify/Widget', ['name' => 'A']);
+        $call('POST', '/erupt-api/data/modify/Widget', ['name' => 'B']);
+        $ids = array_column($call('POST', '/erupt-api/data/table/Widget', ['pageIndex' => 1, 'pageSize' => 10])[1]['list'], 'id', 'name');
+        [$status, $rows] = $call('POST', '/erupt-api/data/batch/Widget', [$ids['B'], 999, $ids['A']]);
+        eq([200, ['B', 'A']], [$status, array_column($rows, 'name')], "$kind: in the order asked for, a missing key left out");
+        eq([200, []], $call('POST', '/erupt-api/data/batch/Widget', []), "$kind: no keys");
+        eq(false, $call('POST', '/erupt-api/data/batch/Widget', ['id' => 1])[1]['success'], "$kind: a body that is not a list");
+    }
+});
+
 $test('DataProxy hooks', function () {
     $node = (new Node('n', 'secret', 'http://127.0.0.1:1', 'http://127.0.0.1:1'))->register(Memo::class, new MemoryRepository());
     $call = fn(string $method, string $target, mixed $body = null) => signedCall($node, 'Memo', $method, $target, $body)[1];

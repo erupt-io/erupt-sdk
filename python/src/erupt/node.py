@@ -95,6 +95,7 @@ class Node:
             ("POST", re.compile(r"^/erupt-api/data/table/([^/]+)$"), self._table, query),
             ("GET", re.compile(r"^/erupt-api/data/init-value/([^/]+)$"), self._init_value, power),
             ("GET", re.compile(r"^/erupt-api/data/([^/]+)/([^/]+)$"), self._get, power),
+            ("POST", re.compile(r"^/erupt-api/data/batch/([^/]+)$"), self._batch, power),
             ("POST", re.compile(r"^/erupt-api/data/modify/([^/]+)$"), self._add, record),
             ("POST", re.compile(r"^/erupt-api/data/modify/([^/]+)/update$"), self._update, record),
             ("POST", re.compile(r"^/erupt-api/data/modify/([^/]+)/delete$"), self._delete, power),
@@ -262,6 +263,16 @@ class Node:
         model.hook("edit_behavior", record)
         return self._rows(model, [record])[0]
 
+    def _batch(self, model, repo, environ):
+        """The records of the keys in the body, in the order asked for, a missing one left out (PROTOCOL.md §5.4)."""
+        body = _read_json(environ)
+        if not isinstance(body, list):
+            raise Fail("a list of ids is required")
+        records = repo.get_all([self._pk(model, pk) for pk in body])
+        for record in records:
+            model.hook("edit_behavior", record)
+        return self._rows(model, records)
+
     def _add(self, model, repo, environ):
         record = self._record(model, _read_json(environ) or {})
         model.hook("validate", record)
@@ -401,7 +412,7 @@ class Node:
     def _node_info(self):
         return {"instanceId": self._instance_id, "nodeName": self.name, "accessToken": self.access_token,
                 "version": f"python-{__version__}", "protocolVersion": PROTOCOL_VERSION, "nodeAddress": [self.address],
-                "eruptModules": [], "erupts": list(self.models), "resources": {}, "capabilities": ["invoke"]}
+                "eruptModules": [], "erupts": list(self.models), "resources": {}, "capabilities": ["invoke", "batch"]}
 
     def _heartbeat_loop(self):
         failing = False

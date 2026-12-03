@@ -40,6 +40,11 @@ class Repository:
     def get(self, pk):
         raise NotImplementedError
 
+    def get_all(self, pks):
+        """The records of several keys, in the order asked for, a missing one left out. One ``get`` per key
+        unless a storage overrides it with a single read."""
+        return [r for r in (self.get(pk) for pk in pks) if r is not None]
+
     def add(self, record):
         raise NotImplementedError
 
@@ -283,6 +288,16 @@ class SqlRepository(Repository):
         b = _Sql()
         rows = self._run((f"SELECT * FROM {self._q(self.table)} WHERE {self._q(self.model.pk)} = {b.p(pk)}", b))
         return rows[0] if rows else None
+
+    def get_all(self, pks):
+        found = {}
+        # an IN list is bounded on some databases (Oracle: 1000 values)
+        for i in range(0, len(pks), 500):
+            b = _Sql()
+            marks = ", ".join(b.p(pk) for pk in pks[i:i + 500])
+            for row in self._run((f"SELECT * FROM {self._q(self.table)} WHERE {self._q(self.model.pk)} IN ({marks})", b)):
+                found[str(row[self.model.pk])] = row
+        return [found[str(pk)] for pk in pks if str(pk) in found]
 
     def _store(self, record):
         """Values as columns hold them: a JSON value as its text."""

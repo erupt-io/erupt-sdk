@@ -153,6 +153,13 @@ fn scenario(executor: impl SqlExecutor + 'static, dialect: Dialect, ddl: &[&str]
         (row["title"].clone(), row["live"].clone()),
         "update"
     );
+    let batch: Vec<Value> = repo
+        .get_all(&[json!(3), json!(99), json!(1)])
+        .unwrap()
+        .into_iter()
+        .map(|r| r["title"].clone())
+        .collect();
+    assert_eq!(vec![json!("a_b"), json!("renamed")], batch, "get_all");
     repo.delete(&[json!(1), json!(2)]).unwrap();
     assert_eq!(vec!["a_b"], titles(vec![], by_title()), "delete");
     assert!(repo.get(&json!(1)).unwrap().is_none(), "deleted");

@@ -89,6 +89,20 @@ public final class SQLRepository: Repository {
         return try executor.execute(sql, p.values).first.map(record)
     }
 
+    public func getAll(_ pks: [JSON]) throws -> [Record] {
+        var found: [String: Record] = [:]
+        // an IN list is bounded on some databases (Oracle: 1000 values)
+        for start in stride(from: 0, to: pks.count, by: 500) {
+            var p = Params(dialect)
+            let marks = pks[start..<min(start + 500, pks.count)].map { p.add($0) }.joined(separator: ", ")
+            for row in try executor.execute("SELECT * FROM \(q(table)) WHERE \(q(model.pk!)) IN (\(marks))", p.values) {
+                let rec = try record(row)
+                found[(rec[model.pk!] ?? .null).text] = rec
+            }
+        }
+        return pks.compactMap { found[$0.text] }
+    }
+
     public func add(_ record: Record) throws {
         let values = store(record)
         var p = Params(dialect)

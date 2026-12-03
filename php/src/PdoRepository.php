@@ -116,6 +116,32 @@ final class PdoRepository implements Repository
         return $row ? $this->record($row) : null;
     }
 
+    /**
+     * The records of several keys in one IN query per 500 keys, in the order asked for, a missing one left out.
+     * @param list<int|string> $pks
+     * @return list<array<string, mixed>>
+     */
+    public function getAll(array $pks): array
+    {
+        $found = [];
+        // an IN list is bounded on some databases (Oracle: 1000 values)
+        foreach (array_chunk($pks, 500) as $chunk) {
+            $rows = $this->run('SELECT * FROM ' . $this->q($this->table) . ' WHERE ' . $this->q($this->model->pk) . ' IN ('
+                . implode(', ', array_fill(0, count($chunk), '?')) . ')', $chunk)->fetchAll(\PDO::FETCH_ASSOC);
+            foreach ($rows as $row) {
+                $record = $this->record($row);
+                $found[(string) $record[$this->model->pk]] = $record;
+            }
+        }
+        $records = [];
+        foreach ($pks as $pk) {
+            if (isset($found[(string) $pk])) {
+                $records[] = $found[(string) $pk];
+            }
+        }
+        return $records;
+    }
+
     public function add(array $record): void
     {
         $record = $this->store($record);

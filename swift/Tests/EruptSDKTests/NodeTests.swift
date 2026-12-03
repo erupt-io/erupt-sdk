@@ -332,6 +332,24 @@ func call(_ node: Node, _ method: String, _ target: String, erupt: String = "Art
         }
     }
 
+    @Test(arguments: [false, true]) func batch(sql: Bool) throws {
+        let n = try node()
+        let item = try Model("Item") {
+            Field("id", pk: true)
+            Field("title", "Title")
+        }
+        let repo: Repository = sql ? try SQLRepository(try SQLiteExecutor(path: ":memory:"), table: "item", autoCreate: true) : MemoryRepository()
+        try n.register(item, repo)
+        for title in ["A", "B"] { _ = call(n, "POST", "/erupt-api/data/modify/Item", erupt: "Item", body: ["title": .string(title)]) }
+        let list = call(n, "POST", "/erupt-api/data/table/Item", erupt: "Item", body: [:]).1?["list"]?.array ?? []
+        let ids = Dictionary(uniqueKeysWithValues: list.map { ($0["title"]!.text, $0["id"]!) })
+        let (status, rows) = call(n, "POST", "/erupt-api/data/batch/Item", erupt: "Item", body: [ids["B"]!, 999, ids["A"]!])
+        #expect(status == 200)
+        #expect(rows?.array?.map { $0["title"]!.text } == ["B", "A"], "in the order asked for, a missing key left out")
+        #expect(call(n, "POST", "/erupt-api/data/batch/Item", erupt: "Item", body: []).1 == [])
+        #expect(call(n, "POST", "/erupt-api/data/batch/Item", erupt: "Item", body: ["id": ids["A"]!]).1?["success"] == false)
+    }
+
     @Test func linkTree() throws {
         let n = try node()
         let category = try articleModel().0

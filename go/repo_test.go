@@ -208,6 +208,59 @@ func TestNodeOverSQLite(t *testing.T) {
 	}
 }
 
+func TestBatch(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"add":true,"edit":true,"delete":true,"viewDetails":true}`))
+	}))
+	defer server.Close()
+	for name, factory := range repositories(t) {
+		t.Run(name, func(t *testing.T) {
+			category, article := testModels(t)
+			node, err := NewNode(Config{Name: "n", AccessToken: "secret", Servers: []string{server.URL}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := node.Register(category, NewMemoryRepository()); err != nil {
+				t.Fatal(err)
+			}
+			if err := node.Register(article, factory()); err != nil {
+				t.Fatal(err)
+			}
+			call := func(method, path, body string) (int, any) {
+				req := httptest.NewRequest(method, path, strings.NewReader(body))
+				req.Header.Set("erupt", "Article")
+				w := httptest.NewRecorder()
+				node.ServeHTTP(w, signed(node, req, body))
+				var v any
+				_ = json.Unmarshal(w.Body.Bytes(), &v)
+				return w.Code, v
+			}
+			for _, title := range []string{"A", "B"} {
+				call("POST", "/erupt-api/data/modify/Article", `{"title":"`+title+`"}`)
+			}
+			_, page := call("POST", "/erupt-api/data/table/Article", `{"pageIndex":1,"pageSize":10}`)
+			ids := map[string]string{}
+			for _, row := range page.(map[string]any)["list"].([]any) {
+				ids[row.(map[string]any)["title"].(string)] = str(row.(map[string]any)["id"])
+			}
+			code, rows := call("POST", "/erupt-api/data/batch/Article", "["+ids["B"]+", 999, "+ids["A"]+"]")
+			titles := []string{}
+			for _, row := range rows.([]any) {
+				titles = append(titles, row.(map[string]any)["title"].(string))
+			}
+			if code != 200 || !reflect.DeepEqual(titles, []string{"B", "A"}) {
+				t.Errorf("batch: %d %v", code, titles)
+			}
+			if _, rows := call("POST", "/erupt-api/data/batch/Article", "[]"); !reflect.DeepEqual(rows, []any{}) {
+				t.Errorf("no keys: %v", rows)
+			}
+			if _, r := call("POST", "/erupt-api/data/batch/Article", `{"id":1}`); r.(map[string]any)["success"] != false {
+				t.Errorf("a body that is not a list: %v", r)
+			}
+		})
+	}
+}
+
 type memo struct {
 	ID   int64  `json:"id" erupt:"pk"`
 	Text string `json:"text" erupt:"title=Text"`

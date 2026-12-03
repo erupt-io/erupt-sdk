@@ -83,6 +83,7 @@ public sealed partial class EruptNode
             ("POST", Route("^/erupt-api/data/table/([^/]+)$"), Table, query),
             ("GET", Route("^/erupt-api/data/init-value/([^/]+)$"), InitValue, power),
             ("GET", Route("^/erupt-api/data/([^/]+)/([^/]+)$"), Get, power),
+            ("POST", Route("^/erupt-api/data/batch/([^/]+)$"), Batch, power),
             ("POST", Route("^/erupt-api/data/modify/([^/]+)$"), Add, record),
             ("POST", Route("^/erupt-api/data/modify/([^/]+)/update$"), Update, record),
             ("POST", Route("^/erupt-api/data/modify/([^/]+)/delete$"), Delete, power),
@@ -343,6 +344,15 @@ public sealed partial class EruptNode
         return (await Rows(r.Model, [record], r.Http.RequestAborted))[0];
     }
 
+    /// <summary>The records of the keys in the body, in the order asked for, a missing one left out (erupt-cloud/PROTOCOL.md §5.4).</summary>
+    private async Task<JsonNode?> Batch(Request r, string[] _)
+    {
+        if (r.Body is not JsonArray ids) throw new EruptFailure("a list of ids is required");
+        var records = await r.Repo.GetAllAsync(ids.Select(id => Pk(r.Model, Values.Plain(id))!).ToList(), r.Http.RequestAborted);
+        foreach (var record in records) r.Model.Hook(p => p.EditBehavior(record));
+        return await Rows(r.Model, records, r.Http.RequestAborted);
+    }
+
     private async Task<JsonNode?> Add(Request r, string[] _)
     {
         var record = ToRecord(r.Model, BodyObject(r));
@@ -545,7 +555,7 @@ public sealed partial class EruptNode
         ["instanceId"] = InstanceId, ["nodeName"] = Options.Name, ["accessToken"] = Options.AccessToken,
         ["version"] = "dotnet-" + Version, ["protocolVersion"] = ProtocolVersion, ["nodeAddress"] = new JsonArray(Options.Address),
         ["eruptModules"] = new JsonArray(), ["erupts"] = new JsonArray(_models.Keys.Select(k => (JsonNode)k).ToArray()),
-        ["resources"] = new JsonObject(), ["capabilities"] = new JsonArray("invoke"),
+        ["resources"] = new JsonObject(), ["capabilities"] = new JsonArray("invoke", "batch"),
     };
 
     /// <summary>

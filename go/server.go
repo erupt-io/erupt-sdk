@@ -101,7 +101,7 @@ func (n *Node) register(server, instanceID string) error {
 	n.mu.RUnlock()
 	info, err := json.Marshal(M{"instanceId": instanceID, "nodeName": n.cfg.Name, "accessToken": n.cfg.AccessToken,
 		"version": "go-" + Version, "protocolVersion": ProtocolVersion, "nodeAddress": []string{n.cfg.Address},
-		"eruptModules": []string{}, "erupts": erupts, "resources": M{}, "capabilities": []string{"invoke"}})
+		"eruptModules": []string{}, "erupts": erupts, "resources": M{}, "capabilities": []string{"invoke", "batch"}})
 	if err != nil {
 		return err
 	}

@@ -69,6 +69,21 @@ public sealed class DbRepository(Func<DbConnection> connect, string table) : IRe
         return rows.FirstOrDefault();
     }
 
+    public async Task<IReadOnlyList<Record>> GetAllAsync(IReadOnlyList<object> pks, CancellationToken ct = default)
+    {
+        var found = new Dictionary<string, Record>();
+        await using var conn = Open();
+        // an IN list is bounded on some databases (Oracle: 1000 values)
+        foreach (var chunk in pks.Chunk(500))
+        {
+            var parameters = new List<object?>();
+            var list = string.Join(", ", chunk.Select(pk => P(parameters, pk)));
+            foreach (var row in await Read(conn, $"SELECT * FROM {Q(table)} WHERE {Q(_model.Pk!)} IN ({list})", parameters, ct))
+                found[Values.Str(row[_model.Pk!])] = row;
+        }
+        return pks.Select(pk => found.GetValueOrDefault(Values.Str(pk))).OfType<Record>().ToList();
+    }
+
     public async Task AddAsync(Record record, CancellationToken ct = default)
     {
         var values = record.Where(e => e.Key != _model.Pk).Select(Column).ToList();

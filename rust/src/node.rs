@@ -194,6 +194,7 @@ impl Node {
             ("POST", ["data", "table", e]) => Some((*e, Route::Table)),
             ("GET", ["data", "init-value", e]) => Some((*e, Route::InitValue)),
             ("GET", ["data", e, id]) => Some((*e, Route::Get(decode(id)))),
+            ("POST", ["data", "batch", e]) => Some((*e, Route::Batch)),
             ("POST", ["data", "modify", e]) => Some((*e, Route::Add)),
             ("POST", ["data", "modify", e, "update"]) => Some((*e, Route::Update)),
             ("POST", ["data", "modify", e, "delete"]) => Some((*e, Route::Delete)),
@@ -260,6 +261,26 @@ impl Node {
                     .ok_or(Reply::Fail("record not found".into()))?;
                 model.hook(|p| p.edit_behavior(&mut record))?;
                 Ok(Value::Object(self.rows(model, vec![record]).remove(0)))
+            }
+            // the records of the keys in the body, in the order asked for, a missing one left out (PROTOCOL.md §5.4)
+            Route::Batch => {
+                let Some(Value::Array(ids)) = read_json(req)? else {
+                    return fail("a list of ids is required");
+                };
+                let pks = ids
+                    .iter()
+                    .map(|id| primary_key(model, id))
+                    .collect::<std::result::Result<Vec<_>, _>>()?;
+                let mut records = repo.get_all(&pks)?;
+                for record in &mut records {
+                    model.hook(|p| p.edit_behavior(record))?;
+                }
+                Ok(Value::Array(
+                    self.rows(model, records)
+                        .into_iter()
+                        .map(Value::Object)
+                        .collect(),
+                ))
             }
             Route::Add => {
                 let mut record = record(model, &body_object(req)?)?;
@@ -598,7 +619,7 @@ impl Node {
             "instanceId": self.instance_id, "nodeName": self.name, "accessToken": self.access_token,
             "version": format!("rust-{VERSION}"), "protocolVersion": PROTOCOL_VERSION, "nodeAddress": [self.address], "eruptModules": [],
             "erupts": self.models.iter().map(|(m, _)| m.name()).collect::<Vec<_>>(), "resources": {},
-            "capabilities": ["invoke"],
+            "capabilities": ["invoke", "batch"],
         })
     }
 
@@ -746,6 +767,7 @@ enum Route {
     Table,
     InitValue,
     Get(String),
+    Batch,
     Add,
     Update,
     Delete,

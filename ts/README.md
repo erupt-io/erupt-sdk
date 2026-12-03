@@ -197,7 +197,10 @@ server; `node.userInfo()` the acting user's full info (roles, org, post), while 
 ## Storage
 
 A `Repository` implements `bind`, `page`, `get`, `add`, `update`, `delete` (sync or async). `page` must apply
-`query.filters` (the SQL of a view filter and `beforeFetch`) or throw, never ignore them.
+`query.filters` (the SQL of a view filter and `beforeFetch`) or throw, never ignore them. The optional
+`getAll(pks)` answers a batch of keys (`POST /data/batch/{erupt}`, the `batch` capability) in the order asked
+for, a missing one left out; without it the node calls `get` once per key. The SQL repositories read it in one
+`IN` query.
 `currentUser()` returns the acting user inside a repository or operation call. Shipped:
 
 - `MemoryRepository(seed?)`: in process, for tests and demos.

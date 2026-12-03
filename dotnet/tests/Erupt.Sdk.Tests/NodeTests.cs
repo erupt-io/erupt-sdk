@@ -179,6 +179,29 @@ public class NodeTests
         Assert.DoesNotContain(vis, v => v.ContainsKey("filter") || v.ContainsKey("orderBy"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Batch(bool sql)
+    {
+        using var keep = new SqliteConnection("Data Source=batch;Mode=Memory;Cache=Shared");
+        keep.Open(); // the shared in-memory database lives while one connection is open
+        var node = Node();
+        IRepository repo = sql
+            ? new DbRepository(() => new SqliteConnection("Data Source=batch;Mode=Memory;Cache=Shared"), "task") { AutoCreateSqlite = true }
+            : new MemoryRepository();
+        node.Register(EruptModel.Of<TaskItem>(), repo);
+        foreach (var title in new[] { "A", "B" })
+            await Call(node, "POST", "/erupt-api/data/modify/Task", new { title, owner = "admin", done = false }, "Task");
+        // straight from the repository: the model's BeforeFetch filter is SQL the memory repository refuses
+        var ids = (await repo.PageAsync(new Query())).Records.ToDictionary(r => (string)r["title"]!, r => (long)r["id"]!);
+        var (status, rows) = await Call(node, "POST", "/erupt-api/data/batch/Task", new[] { ids["B"], 999, ids["A"] }, "Task");
+        Assert.Equal(200, status);
+        Assert.Equal(["B", "A"], rows!.AsArray().Select(r => r!["title"]!.GetValue<string>()));
+        Assert.Empty((await Call(node, "POST", "/erupt-api/data/batch/Task", Array.Empty<long>(), "Task")).Body!.AsArray());
+        Assert.False((await Call(node, "POST", "/erupt-api/data/batch/Task", new { id = ids["A"] }, "Task")).Body!["success"]!.GetValue<bool>());
+    }
+
     [Fact]
     public async Task LinkTree()
     {

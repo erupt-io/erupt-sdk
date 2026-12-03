@@ -159,7 +159,7 @@ public final class Node: @unchecked Sendable {
         return [
             "instanceId": .string(instanceId), "nodeName": .string(name), "accessToken": .string(accessToken),
             "version": .string("swift-\(Node.version)"), "protocolVersion": .int(Int64(Node.protocolVersion)), "nodeAddress": [.string(address ?? "")], "eruptModules": [],
-            "erupts": .array(erupts.map(JSON.string)), "resources": [:], "capabilities": ["invoke"],
+            "erupts": .array(erupts.map(JSON.string)), "resources": [:], "capabilities": ["invoke", "batch"],
         ]
     }
 
@@ -204,6 +204,7 @@ public final class Node: @unchecked Sendable {
             ("POST", ["data", "table", "*"], { $0.table }, query),
             ("GET", ["data", "init-value", "*"], { $0.initValue }, power),
             ("GET", ["data", "*", "*"], { $0.get }, power),
+            ("POST", ["data", "batch", "*"], { $0.batch }, power),
             ("POST", ["data", "modify", "*"], { $0.add }, record),
             ("POST", ["data", "modify", "*", "update"], { $0.update }, record),
             ("POST", ["data", "modify", "*", "delete"], { $0.delete }, power),
@@ -356,6 +357,14 @@ public final class Node: @unchecked Sendable {
         guard var record = try c.repo.get(try pkOf(c.model, .string(c.arg!))) else { throw EruptFailure("record not found") }
         try c.model.hook { try $0.editBehavior(&record) }
         return .object(rows(c.model, [record])[0])
+    }
+
+    /// The records of the keys in the body, in the order asked for, a missing one left out (erupt-cloud/PROTOCOL.md §5.4).
+    private func batch(_ c: Context) throws -> JSON {
+        guard let ids = try readJSON(c)?.array else { throw EruptFailure("a list of ids is required") }
+        var records = try c.repo.getAll(try ids.map { try pkOf(c.model, $0) })
+        for i in records.indices { try c.model.hook { try $0.editBehavior(&records[i]) } }
+        return .array(rows(c.model, records).map(JSON.object))
     }
 
     private func add(_ c: Context) throws -> JSON {

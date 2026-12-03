@@ -29,6 +29,10 @@ module Erupt
     def update(pk, record) = raise(NotImplementedError)
     def delete(pks) = raise(NotImplementedError)
 
+    # The records of several keys, in the order asked for, a missing one left out. One +get+ per key unless a
+    # storage overrides it with a single read.
+    def get_all(pks) = pks.filter_map { |pk| get(pk) }
+
     private
 
     def keys(record) = record.to_h { |k, v| [k.to_s, v] }

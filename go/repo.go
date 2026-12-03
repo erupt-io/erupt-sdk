@@ -54,6 +54,31 @@ type Repository interface {
 	Delete(ctx context.Context, pks []any) error
 }
 
+// BatchGetter is implemented by a repository that reads several keys at once (POST /data/batch/{erupt}, the
+// batch capability): the records of the keys, in the order asked for, a missing one left out. A repository
+// without it is read with one Get per key.
+type BatchGetter interface {
+	GetAll(ctx context.Context, pks []any) ([]Record, error)
+}
+
+// getAll reads the keys through the repository's GetAll, or one Get per key.
+func getAll(ctx context.Context, repo Repository, pks []any) ([]Record, error) {
+	if b, ok := repo.(BatchGetter); ok {
+		return b.GetAll(ctx, pks)
+	}
+	records := []Record{}
+	for _, pk := range pks {
+		record, err := repo.Get(ctx, pk)
+		if err != nil {
+			return nil, err
+		}
+		if record != nil {
+			records = append(records, record)
+		}
+	}
+	return records, nil
+}
+
 // Binder is implemented by a repository that needs its model; Register calls it.
 type Binder interface {
 	Bind(m *Model) error

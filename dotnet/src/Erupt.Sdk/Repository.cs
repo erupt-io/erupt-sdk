@@ -48,6 +48,18 @@ public interface IRepository
 
     Task<Record?> GetAsync(object pk, CancellationToken ct = default);
 
+    /// <summary>
+    /// The records of <paramref name="pks"/>, in the order asked for, a missing one left out. One
+    /// <see cref="GetAsync"/> per key unless a storage overrides it with a single read.
+    /// </summary>
+    async Task<IReadOnlyList<Record>> GetAllAsync(IReadOnlyList<object> pks, CancellationToken ct = default)
+    {
+        var records = new List<Record>();
+        foreach (var pk in pks)
+            if (await GetAsync(pk, ct) is { } record) records.Add(record);
+        return records;
+    }
+
     Task AddAsync(Record record, CancellationToken ct = default);
 
     /// <summary>Changes only the fields present in <paramref name="record"/>.</summary>

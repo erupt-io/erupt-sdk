@@ -62,6 +62,13 @@ public protocol Repository: AnyObject {
     /// Changes the fields `record` holds.
     func update(_ pk: JSON, _ record: Record) throws
     func delete(_ pks: [JSON]) throws
+    /// The records of `pks`, in the order asked for, a missing one left out.
+    func getAll(_ pks: [JSON]) throws -> [Record]
+}
+
+extension Repository {
+    /// One `get` per key, unless a storage overrides it with a single read.
+    public func getAll(_ pks: [JSON]) throws -> [Record] { try pks.compactMap { try get($0) } }
 }
 
 /// Records in memory, for tests and demos. It refuses a query with `filters`: it cannot read their SQL.

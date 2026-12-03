@@ -87,6 +87,7 @@ foreach ($databases as $name => [$connect, $ddl]) {
 
         same(['id' => 1, 'title' => '100% pure', 'views' => 3, 'live' => true, 'day' => '2026-01-05', 'at' => '2026-01-05T10:30:00.123'],
             $repo->get(1), 'round trip');
+        same(['a_b', '100% pure'], array_column($repo->getAll([3, 99, 1]), 'title'), 'getAll in the order asked for');
         $repo->update(1, ['title' => 'renamed', 'live' => false]);
         same(['renamed', false], [$repo->get(1)['title'], $repo->get(1)['live']], 'update');
         $repo->delete([1, 2]);

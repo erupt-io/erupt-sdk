@@ -86,6 +86,15 @@ pub trait Repository: Send + Sync {
     /// `(total, records)`; a record is keyed by field name.
     fn page(&self, query: &Query) -> Result<(u64, Vec<Record>)>;
     fn get(&self, pk: &Value) -> Result<Option<Record>>;
+    /// The records of several keys, in the order asked for, a missing one left out
+    /// (`POST /data/batch/{erupt}`). One `get` per key unless a storage overrides it with a single read.
+    fn get_all(&self, pks: &[Value]) -> Result<Vec<Record>> {
+        let mut records = Vec::new();
+        for pk in pks {
+            records.extend(self.get(pk)?);
+        }
+        Ok(records)
+    }
     fn add(&self, record: Record) -> Result<()>;
     fn update(&self, pk: &Value, record: Record) -> Result<()>;
     fn delete(&self, pks: &[Value]) -> Result<()>;

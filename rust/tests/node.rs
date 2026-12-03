@@ -238,6 +238,59 @@ fn crud_and_operations() {
     );
 }
 
+/// Two posts, then a batch read: in the order asked for, a missing key left out (PROTOCOL.md §5.4).
+fn batch_scenario(repo: impl erupt::Repository + 'static) {
+    let post = Model::new("Post", "Post")
+        .field("id", Field::pk())
+        .field("title", Field::input("Title"))
+        .build()
+        .unwrap();
+    let mut n = Node::new("n", TOKEN, ["http://127.0.0.1:1"]);
+    n.register(&post, repo).unwrap();
+    for title in ["A", "B"] {
+        let body = Some(json!({ "title": title }));
+        call(&n, "POST", "/erupt-api/data/modify/Post", body, &[]);
+    }
+    let (_, page) = call(
+        &n,
+        "POST",
+        "/erupt-api/data/table/Post",
+        Some(json!({})),
+        &[],
+    );
+    let id = |title: &str| {
+        page["list"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["title"] == json!(title))
+            .unwrap()["id"]
+            .clone()
+    };
+    let batch = |body: Value| call(&n, "POST", "/erupt-api/data/batch/Post", Some(body), &[]);
+    let (status, rows) = batch(json!([id("B"), 999, id("A")]));
+    let titles: Vec<&Value> = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| &r["title"])
+        .collect();
+    assert_eq!((200, vec![&json!("B"), &json!("A")]), (status, titles));
+    assert_eq!((200, json!([])), batch(json!([])));
+    assert_eq!(json!(false), batch(json!({"id": 1})).1["success"]);
+}
+
+#[test]
+fn batch() {
+    batch_scenario(MemoryRepository::new());
+    #[cfg(feature = "sqlite")]
+    {
+        use erupt::{Dialect, SqlRepository, SqliteExecutor};
+        let db = SqliteExecutor::open(":memory:").unwrap();
+        batch_scenario(SqlRepository::new(db, "post", Dialect::Sqlite).auto_create());
+    }
+}
+
 #[test]
 fn build_power_is_declared_only() {
     let note = Model::new("Note", "Note")

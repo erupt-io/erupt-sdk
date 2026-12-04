@@ -135,6 +135,20 @@ fn scenario(kind: &str, mut repo: Box<dyn Repository>) {
         (row["title"].clone(), row["live"].clone()),
         "{kind}: update"
     );
+    let titles_of = |rows: Vec<Record>| -> Vec<String> {
+        rows.iter()
+            .map(|r| r["title"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(
+        vec!["a_b", "renamed"],
+        titles_of(repo.get_all(&[json!(3), json!(99), json!(1)]).unwrap()),
+        "{kind}: get_all keeps the order asked for and leaves a missing key out"
+    );
+    assert!(
+        repo.get_all(&[]).unwrap().is_empty(),
+        "{kind}: get_all of no keys"
+    );
     repo.delete(&[json!(1), json!(2)]).unwrap();
     assert_eq!(vec!["a_b"], titles(vec![], by_title()), "{kind}: delete");
     assert!(repo.get(&json!(1)).unwrap().is_none(), "{kind}: deleted");

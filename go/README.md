@@ -214,7 +214,10 @@ being served.
 ## Storage
 
 Any `erupt.Repository` (`Page`, `Get`, `Add`, `Update`, `Delete`, each with a `context.Context`; the
-acting user is `erupt.UserFrom(ctx)`). `NewMemoryRepository(seed...)` and `SQLRepository` over
+acting user is `erupt.UserFrom(ctx)`). A batch of keys (`POST /data/batch/{erupt}`, the `batch` capability)
+is read with one `Get` per key unless the repository also implements `erupt.BatchGetter`
+(`GetAll(ctx, pks)`, the records in the order asked for, a missing one left out); `SQLRepository` reads it
+in one `IN` query. `NewMemoryRepository(seed...)` and `SQLRepository` over
 `database/sql` ship with it:
 
 ```go

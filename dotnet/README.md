@@ -229,6 +229,8 @@ server call of this SDK.
 ## Storage
 
 `IRepository` (`PageAsync`, `GetAsync`, `AddAsync`, `UpdateAsync`, `DeleteAsync`) puts a model on anything.
+`GetAllAsync(pks)` answers a batch of keys (`POST /data/batch/{erupt}`, the `batch` capability) with one
+`GetAsync` per key unless a storage overrides it; `DbRepository` reads it in one `IN` query.
 Shipped: `MemoryRepository` and `DbRepository` over any ADO.NET provider: identifiers quoted (`Quote` for
 MySQL / SQL Server), values parameterized as `@pN`, LIKE escaped with `ESCAPE '!'`, dates as ISO text;
 `AutoCreateSqlite` creates a missing SQLite table. Without a sort, rows come back by primary key ascending.

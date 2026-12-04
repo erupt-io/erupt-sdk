@@ -134,6 +134,20 @@ module Erupt
       row && record(row)
     end
 
+    def get_all(pks)
+      found = {}
+      # an IN list is bounded on some databases (Oracle: 1000 values)
+      pks.each_slice(500) do |chunk|
+        p = Params.new(@dialect)
+        marks = chunk.map { |pk| p << pk }
+        @executor.call("SELECT * FROM #{q(@table)} WHERE #{q(model.pk)} IN (#{marks.join(", ")})", p.values).each do |row|
+          rec = record(row)
+          found[rec[model.pk].to_s] = rec
+        end
+      end
+      pks.filter_map { |pk| found[pk.to_s] }
+    end
+
     def add(record)
       record = store(record)
       p = Params.new(@dialect)

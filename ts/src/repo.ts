@@ -34,6 +34,11 @@ export interface Repository {
   /** `[total, records]`; a record is keyed by field name. Apply `query.filters` or throw, never ignore them. */
   page(query: Query): Awaitable<[number, EruptRecord[]]>;
   get(pk: unknown): Awaitable<EruptRecord | null>;
+  /**
+   * The records of several keys, in the order asked for, a missing one left out (the `batch` capability).
+   * Optional: without it the node calls `get` once per key.
+   */
+  getAll?(pks: unknown[]): Awaitable<EruptRecord[]>;
   add(record: EruptRecord): Awaitable<void>;
   update(pk: unknown, record: EruptRecord): Awaitable<void>;
   delete(pks: unknown[]): Awaitable<void>;
@@ -360,6 +365,23 @@ export class SqlRepository implements Repository {
     const p = new Params(this.options.dialect);
     const [row] = await this.executor.query(`SELECT * FROM ${this.q(this.table)} WHERE ${this.q(this.model.pk!)} = ${p.add(pk)}`, p.values);
     return row ? this.record(row) : null;
+  }
+
+  /** One IN query per 500 keys (Oracle bounds an IN list at 1000), answered in the order asked for. */
+  async getAll(pks: unknown[]): Promise<EruptRecord[]> {
+    await this.ready;
+    const pk = this.model.pk!;
+    const found = new Map<string, EruptRecord>();
+    for (let i = 0; i < pks.length; i += 500) {
+      const p = new Params(this.options.dialect);
+      const marks = pks.slice(i, i + 500).map((v) => p.add(v));
+      const rows = await this.executor.query(`SELECT * FROM ${this.q(this.table)} WHERE ${this.q(pk)} IN (${marks.join(", ")})`, p.values);
+      for (const row of rows) {
+        const record = this.record(row);
+        found.set(String(record[pk]), record);
+      }
+    }
+    return pks.flatMap<EruptRecord>((v) => found.get(String(v)) ?? []);
   }
 
   /** The columns of a record, a JSON value as its text. */

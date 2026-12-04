@@ -80,3 +80,7 @@ Operations, in this order:
 (`addBehavior`) and refuses a record whose `text` is `forbidden` with the message `forbidden text` (`validate`).
 A form-only BUTTON field `ping` (title Ping) answers its click with `{"eval": "pong:" + form.text}`, for a node
 registered with the `invoke` capability.
+
+A node registered with the `batch` capability answers `POST /erupt-api/data/batch/Article` with the rows of
+the keys in the JSON array body, in the order asked for, a key it does not have left out; a body that is not
+an array is a failed R. A node without the capability is read row by row by the server and skips the check.

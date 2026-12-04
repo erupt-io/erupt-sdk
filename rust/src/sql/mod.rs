@@ -1,6 +1,7 @@
 //! SQL repositories over a two-method executor. Identifiers are the model's field names, whitelisted when the
 //! model was declared and quoted here; every value is a bound parameter. Driver adapters live behind cargo
 //! features (`sqlite`, `postgres`, `mysql`) so the default build pulls no driver.
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -8,7 +9,7 @@ use serde_json::Value;
 use crate::model::Model;
 use crate::repo::{Query, Repository};
 use crate::types::QueryExpression;
-use crate::values::{as_f64, number, parse_date_time};
+use crate::values::{as_f64, number, parse_date_time, text};
 use crate::{Error, Record, Result};
 
 #[cfg(feature = "mysql")]
@@ -373,6 +374,35 @@ impl Repository for SqlRepository {
             .into_iter()
             .next()
             .map(|r| self.record(r)))
+    }
+
+    fn get_all(&self, pks: &[Value]) -> Result<Vec<Record>> {
+        // the string form of a number key, 2 and 2.0 alike, so a row matches the key that asked for it
+        let key = |v: &Value| match v {
+            Value::Number(n) => text(&n.as_f64().map(number).unwrap_or(v.clone())),
+            _ => text(v),
+        };
+        let mut found = HashMap::new();
+        // an IN list is bounded on some databases (Oracle: 1000 values)
+        for chunk in pks.chunks(500) {
+            let mut sql = Sql::new(self.dialect);
+            let marks: Vec<String> = chunk.iter().map(|pk| sql.p(pk.clone())).collect();
+            let statement = format!(
+                "SELECT * FROM {} WHERE {} IN ({})",
+                self.q(&self.table),
+                self.q(self.pk()),
+                marks.join(", ")
+            );
+            for row in self.executor.query(&statement, &sql.params)? {
+                let record = self.record(row);
+                let pk = record.get(self.pk()).map(key).unwrap_or_default();
+                found.insert(pk, record);
+            }
+        }
+        Ok(pks
+            .iter()
+            .filter_map(|pk| found.get(&key(pk)).cloned())
+            .collect())
     }
 
     fn add(&self, record: Record) -> Result<()> {

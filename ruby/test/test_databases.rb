@@ -71,6 +71,7 @@ class DatabaseTest < Minitest::Test
 
     assert_equal({ "id" => 1, "title" => "100% pure", "views" => 3, "live" => true, "day" => Date.new(2026, 1, 5),
                    "at" => Time.new(2026, 1, 5, 10, 30, Rational(123, 1000)) }, repo.get(1), "round trip")
+    assert_equal ["a_b", "100% pure"], repo.get_all([3, 99, 1]).map { |r| r["title"] }, "get_all in the order asked for"
     repo.update(1, title: "renamed", live: false)
     assert_equal ["renamed", false], repo.get(1).values_at("title", "live")
     repo.delete([1, 2])

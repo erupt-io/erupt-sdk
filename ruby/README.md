@@ -220,7 +220,9 @@ server; `node.user_info` the acting user's full info (roles, org, post), while a
 
 ## Storage
 
-Storage is any `Erupt::Repository` (`page`, `get`, `add`, `update`, `delete`). Shipped:
+Storage is any `Erupt::Repository` (`page`, `get`, `add`, `update`, `delete`). `get_all(pks)` answers a batch
+of keys (`POST /data/batch/{erupt}`, the `batch` capability) with one `get` per key unless a storage overrides
+it; `SqlRepository` reads it in one `IN` query. Shipped:
 
 - `MemoryRepository` for tests and demos;
 - `SqlRepository.new(executor, table, auto_create: false)` on PostgreSQL, MySQL or SQLite. The SDK depends on

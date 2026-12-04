@@ -163,6 +163,7 @@ var routes = []route{
 	{"POST", regexp.MustCompile(`^/erupt-api/data/table/([^/]+)$`), (*Node).table, needQuery},
 	{"GET", regexp.MustCompile(`^/erupt-api/data/init-value/([^/]+)$`), (*Node).initValue, needPower},
 	{"GET", regexp.MustCompile(`^/erupt-api/data/([^/]+)/([^/]+)$`), (*Node).get, needPower},
+	{"POST", regexp.MustCompile(`^/erupt-api/data/batch/([^/]+)$`), (*Node).batch, needPower},
 	{"POST", regexp.MustCompile(`^/erupt-api/data/modify/([^/]+)$`), (*Node).add, needRecord},
 	{"POST", regexp.MustCompile(`^/erupt-api/data/modify/([^/]+)/update$`), (*Node).update, needRecord},
 	{"POST", regexp.MustCompile(`^/erupt-api/data/modify/([^/]+)/delete$`), (*Node).delete, needPower},
@@ -569,6 +570,35 @@ func (n *Node) get(q *request) (any, error) {
 		return nil, err
 	}
 	return rows[0], nil
+}
+
+// batch answers the records of the keys in the body, in the order asked for, a missing one left out
+// (PROTOCOL.md §5.4).
+func (n *Node) batch(q *request) (any, error) {
+	body, err := q.json()
+	if err != nil {
+		return nil, err
+	}
+	ids, ok := body.([]any)
+	if !ok {
+		return nil, Fail("a list of ids is required")
+	}
+	pks := make([]any, len(ids))
+	for i, id := range ids {
+		if pks[i], err = primaryKey(q.model, id); err != nil {
+			return nil, err
+		}
+	}
+	records, err := getAll(q.ctx, q.repo, pks)
+	if err != nil {
+		return nil, err
+	}
+	for _, record := range records {
+		if err := hook(q.ctx, q.model, DataProxy.EditBehavior, record); err != nil {
+			return nil, err
+		}
+	}
+	return n.rows(q.ctx, q.model, records)
 }
 
 func (n *Node) add(q *request) (any, error) {

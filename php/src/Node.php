@@ -31,6 +31,7 @@ final class Node
         ['POST', '#^/erupt-api/data/table/([^/]+)$#', 'table', ['power', 'query']],
         ['GET', '#^/erupt-api/data/init-value/([^/]+)$#', 'initValue', ['power']],
         ['GET', '#^/erupt-api/data/([^/]+)/([^/]+)$#', 'get', ['power']],
+        ['POST', '#^/erupt-api/data/batch/([^/]+)$#', 'batch', ['power']],
         ['POST', '#^/erupt-api/data/modify/([^/]+)$#', 'add', ['power', 'record']],
         ['POST', '#^/erupt-api/data/modify/([^/]+)/update$#', 'update', ['power', 'record']],
         ['POST', '#^/erupt-api/data/modify/([^/]+)/delete$#', 'delete', ['power']],
@@ -312,6 +313,24 @@ final class Node
         return $this->rows($model, [$record])[0];
     }
 
+    /** The records of the keys in the body, in the order asked for, a missing one left out (PROTOCOL.md §5.4). */
+    private function batch(Model $model, Repository $repo, Request $request): array
+    {
+        $body = $request->json();
+        if (!is_array($body) || !array_is_list($body)) {
+            throw new Fail('a list of ids is required');
+        }
+        $pks = array_map(fn($pk) => self::pk($model, $pk), $body);
+        // getAll is optional on a Repository: without it, one get per key
+        $records = method_exists($repo, 'getAll') ? $repo->getAll($pks)
+            : array_values(array_filter(array_map([$repo, 'get'], $pks), fn($r) => $r !== null));
+        foreach ($records as &$record) {
+            $model->hook('editBehavior', $record);
+        }
+        unset($record);
+        return $this->rows($model, $records);
+    }
+
     private function add(Model $model, Repository $repo, Request $request): array
     {
         $record = self::record($model, $request->object());
@@ -561,7 +580,7 @@ final class Node
         $server = $this->server();
         $info = ['instanceId' => $this->instanceId, 'nodeName' => $this->name, 'accessToken' => $this->accessToken,
             'version' => 'php-' . self::VERSION, 'protocolVersion' => self::PROTOCOL_VERSION, 'nodeAddress' => [$this->address($port)],
-            'eruptModules' => [], 'erupts' => array_keys($this->models), 'resources' => new \stdClass(), 'capabilities' => ['invoke']];
+            'eruptModules' => [], 'erupts' => array_keys($this->models), 'resources' => new \stdClass(), 'capabilities' => ['invoke', 'batch']];
         try {
             [$status, $answer] = Http::request('POST', "$server/erupt-cloud-api/register-node", ['Content-Type' => 'application/json'], Json::encode($info), 10);
             if ($status < 200 || $status >= 300) {

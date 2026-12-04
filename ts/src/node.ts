@@ -92,6 +92,7 @@ export class Node {
       ["POST", /^\/erupt-api\/data\/table\/([^/]+)$/, this.table, query],
       ["GET", /^\/erupt-api\/data\/init-value\/([^/]+)$/, this.initValue, power],
       ["GET", /^\/erupt-api\/data\/([^/]+)\/([^/]+)$/, this.get, power],
+      ["POST", /^\/erupt-api\/data\/batch\/([^/]+)$/, this.batch, power],
       ["POST", /^\/erupt-api\/data\/modify\/([^/]+)$/, this.add, record],
       ["POST", /^\/erupt-api\/data\/modify\/([^/]+)\/update$/, this.update, record],
       ["POST", /^\/erupt-api\/data\/modify\/([^/]+)\/delete$/, this.delete, power],
@@ -249,6 +250,18 @@ export class Node {
     return this.rows(model, [record])[0];
   }
 
+  /** The records of the keys in the body, in the order asked for, a missing one left out (PROTOCOL.md §5.4). */
+  private async batch(model: Model, repo: Repository, req: Request): Promise<unknown> {
+    const body = readJson(req);
+    if (!Array.isArray(body)) throw new Fail("a list of ids is required");
+    const pks = body.map((pk) => primaryKey(model, pk));
+    const records = repo.getAll
+      ? await repo.getAll(pks)
+      : (await Promise.all(pks.map((pk) => repo.get(pk)))).filter((x): x is EruptRecord => x != null);
+    for (const record of records) await model.hook("editBehavior", record);
+    return this.rows(model, records);
+  }
+
   private async add(model: Model, repo: Repository, req: Request): Promise<unknown> {
     const record = coerceRecord(model, objectBody(req));
     await model.hook("validate", record);
@@ -377,7 +390,7 @@ export class Node {
     return {
       instanceId: this.instanceId, nodeName: this.name, accessToken: this.accessToken, version: `ts-${VERSION}`,
       protocolVersion: PROTOCOL_VERSION, nodeAddress: [this.address], eruptModules: [], erupts: [...this.models.keys()], resources: {},
-      capabilities: ["invoke"],
+      capabilities: ["invoke", "batch"],
     };
   }
 

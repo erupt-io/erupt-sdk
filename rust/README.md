@@ -206,7 +206,9 @@ server; `node.user_info()` the acting user's full info (roles, org, post), on th
 ## Storage
 
 `Repository` (`bind`, `page`, `get`, `add`, `update`, `delete`) puts a model on anything; without a sort it
-returns rows by primary key ascending. Shipped: `MemoryRepository` (tests, demos) and `SqlRepository` over a
+returns rows by primary key ascending. `get_all(pks)` answers a batch of keys (`POST /data/batch/{erupt}`, the
+`batch` capability) with one `get` per key unless a storage overrides it; `SqlRepository` reads it in one `IN`
+query. Shipped: `MemoryRepository` (tests, demos) and `SqlRepository` over a
 two-method `SqlExecutor`, with a `Dialect` that decides placeholders, quoting and paging. Identifiers are the
 field names, quoted; values are always bound; LIKE escapes with `ESCAPE '!'`.
 

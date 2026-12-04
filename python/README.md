@@ -175,7 +175,9 @@ server; `node.user_info()` the acting user's full info (roles, org, post), while
 
 ## Storage
 
-Storage is any `Repository` (`page`, `get`, `add`, `update`, `delete`). Shipped:
+Storage is any `Repository` (`page`, `get`, `add`, `update`, `delete`). `get_all(pks)` answers a batch of
+keys (`POST /data/batch/{erupt}`, the `batch` capability) with one `get` per key unless a storage overrides it;
+the SQL repositories read it in one `IN` query. Shipped:
 
 - `MemoryRepository` for tests and demos;
 - `SqliteRepository(path, table)`, which creates the table;

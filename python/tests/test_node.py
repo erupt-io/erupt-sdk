@@ -350,6 +350,15 @@ class NodeTest(unittest.TestCase):
         self.assertTrue(r["success"])
         self.assertEqual(1, self.table()["total"])
 
+    def test_batch(self):
+        self.add(title="A")
+        self.add(title="B")
+        ids = {r["title"]: r["id"] for r in self.table()["list"]}
+        status, rows = self.call("POST", "/erupt-api/data/batch/Article", [ids["B"], 999, ids["A"]])
+        self.assertEqual((200, ["B", "A"]), (status, [r["title"] for r in rows]))
+        self.assertEqual([], self.call("POST", "/erupt-api/data/batch/Article", [])[1])
+        self.assertFalse(self.call("POST", "/erupt-api/data/batch/Article", {"id": 1})[1]["success"])
+
     def test_virtual_and_json_fields(self):
         _, build = self.call("GET", "/erupt-api/build/Widget", erupt="Widget")
         fields = {f["fieldName"]: f["eruptFieldJson"]["edit"]["type"] for f in build["eruptModel"]["eruptFieldModels"]}

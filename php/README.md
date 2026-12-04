@@ -64,7 +64,9 @@ is bracketed).
 
 For the same reason `MemoryRepository` only suits tests and long-running servers (RoadRunner, Swoole,
 ReactPHP): under php-fpm it starts empty on every request. Use `PdoRepository` (SQLite tables are
-created when missing; elsewhere create them yourself) or your own `Repository`.
+created when missing; elsewhere create them yourself) or your own `Repository` (`page`, `get`, `add`,
+`update`, `delete`). An optional `getAll($pks)` answers a batch of keys (`POST /data/batch/{erupt}`, the `batch`
+capability); without it the node calls `get` once per key. `PdoRepository` reads it in one `IN` query.
 
 ## Inside a framework
 

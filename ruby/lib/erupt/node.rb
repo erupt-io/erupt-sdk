@@ -33,6 +33,7 @@ module Erupt
       ["POST", %r{\A/erupt-api/data/table/([^/]+)\z}, :table, QUERY],
       ["GET", %r{\A/erupt-api/data/init-value/([^/]+)\z}, :init_value, POWER],
       ["GET", %r{\A/erupt-api/data/([^/]+)/([^/]+)\z}, :get, POWER],
+      ["POST", %r{\A/erupt-api/data/batch/([^/]+)\z}, :batch, POWER],
       ["POST", %r{\A/erupt-api/data/modify/([^/]+)\z}, :add, RECORD],
       ["POST", %r{\A/erupt-api/data/modify/([^/]+)/update\z}, :update, RECORD],
       ["POST", %r{\A/erupt-api/data/modify/([^/]+)/delete\z}, :delete, POWER],
@@ -267,6 +268,16 @@ module Erupt
       rows(model, [record]).first
     end
 
+    # The records of the keys in the body, in the order asked for, a missing one left out (PROTOCOL.md §5.4).
+    def batch(model, repo, env)
+      ids = read_json(env)
+      raise Fail, "a list of ids is required" unless ids.is_a?(Array)
+
+      records = repo.get_all(ids.map { |pk| pk_of(model, pk) })
+      records.each { |record| model.hook(:edit_behavior, record) }
+      rows(model, records)
+    end
+
     def add(model, repo, env)
       rec = record(model, read_object(env))
       model.hook(:validate, rec)
@@ -409,7 +420,7 @@ module Erupt
     def node_info
       { "instanceId" => @instance_id, "nodeName" => @name, "accessToken" => @access_token, "version" => "ruby-#{VERSION}",
         "protocolVersion" => PROTOCOL_VERSION, "nodeAddress" => [@address], "eruptModules" => [], "erupts" => @models.keys, "resources" => {},
-        "capabilities" => ["invoke"] }
+        "capabilities" => ["invoke", "batch"] }
     end
 
     def heartbeat_loop

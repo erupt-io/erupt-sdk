@@ -394,6 +394,16 @@ class NodeTest < Minitest::Test
     assert_equal 1, table["total"]
   end
 
+  def test_batch
+    add(title: "A")
+    add(title: "B")
+    ids = table["list"].to_h { |r| [r["title"], r["id"]] }
+    status, rows = call("POST", "/erupt-api/data/batch/Article", [ids["B"], 999, ids["A"]])
+    assert_equal [200, %w[B A]], [status, rows.map { |r| r["title"] }]
+    assert_equal [], call("POST", "/erupt-api/data/batch/Article", []).last
+    refute call("POST", "/erupt-api/data/batch/Article", { id: 1 }).last["success"]
+  end
+
   def test_data_proxy
     _, build = call("GET", "/erupt-api/build/Memo", erupt: "Memo")
     assert_equal({ "text" => "hi" }, build["eruptModel"]["searchCondition"])

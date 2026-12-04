@@ -222,6 +222,34 @@ func (r *SQLRepository) Get(ctx context.Context, pk any) (Record, error) {
 	return records[0], nil
 }
 
+// GetAll reads the keys with IN queries of at most 500 values (Oracle bounds an IN list at 1000) and
+// answers them in the order asked for.
+func (r *SQLRepository) GetAll(ctx context.Context, pks []any) ([]Record, error) {
+	found := map[string]Record{}
+	for i := 0; i < len(pks); i += 500 {
+		chunk := pks[i:min(i+500, len(pks))]
+		b := &sqlBuilder{dollar: r.Dollar}
+		marks := make([]string, len(chunk))
+		for j, pk := range chunk {
+			marks[j] = b.p(pk)
+		}
+		records, err := r.query(ctx, "SELECT "+r.columns()+" FROM "+r.q(r.Table)+" WHERE "+r.q(r.model.pk)+" IN ("+strings.Join(marks, ", ")+")", b.args...)
+		if err != nil {
+			return nil, err
+		}
+		for _, record := range records {
+			found[str(normalizeKey(record[r.model.pk]))] = record
+		}
+	}
+	records := []Record{}
+	for _, pk := range pks {
+		if record, ok := found[str(normalizeKey(pk))]; ok {
+			records = append(records, record)
+		}
+	}
+	return records, nil
+}
+
 // writable lists the record's columns in declaration order, without the primary key.
 func (r *SQLRepository) writable(record Record) []*field {
 	var fields []*field

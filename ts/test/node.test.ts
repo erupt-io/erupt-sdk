@@ -167,6 +167,27 @@ test("virtual and JSON fields", async () => {
   }
 });
 
+test("batch", async () => {
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { SqliteRepository } = await import("../src/index.js");
+  const db = join(mkdtempSync(join(tmpdir(), "erupt-ts-")), "b.db");
+  for (const repo of [new MemoryRepository(), new SqliteRepository(db, "article")]) {
+    const node = new Node("t", "secret", "http://127.0.0.1:1");
+    node.register(model("Article", { id: field.pk(), title: field.input("Title") }), repo);
+    const call = await serve(node, "Article");
+    await call("/erupt-api/data/modify/Article", { title: "A" });
+    await call("/erupt-api/data/modify/Article", { title: "B" });
+    const [, page] = await call("/erupt-api/data/table/Article", { pageIndex: 1, pageSize: 10 });
+    const ids = Object.fromEntries(page.list.map((r: any) => [r.title, r.id]));
+    const [status, rows] = await call("/erupt-api/data/batch/Article", [ids.B, 999, ids.A]);
+    assert.deepEqual([status, rows.map((r: any) => r.title)], [200, ["B", "A"]]);
+    assert.deepEqual((await call("/erupt-api/data/batch/Article", []))[1], []);
+    assert.equal((await call("/erupt-api/data/batch/Article", { id: 1 }))[1].success, false);
+  }
+});
+
 test("data proxy", async () => {
   const node = new Node("t", "secret", "http://127.0.0.1:1");
   // the write hooks only record that they ran, with the text they saw
